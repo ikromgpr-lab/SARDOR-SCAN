@@ -2022,7 +2022,7 @@ function setupModes() {
 
 function warehouseOptions(includeShop) {
   return (includeShop ? `<option value="Цех">Цех</option>` : "") +
-    warehousesList.map(w => `<option value="${w}">${w}</option>`).join("");
+    warehousesList.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
 }
 
 function applyModeUI() {
@@ -2049,20 +2049,20 @@ function applyModeUI() {
       // На СГП приходует только сырьё из цехов — список цехов ведётся в Google
       // Таблице (лист "Shops"), а не выбор среди складов.
       fromSelect.innerHTML = shopsList.length
-        ? shopsList.map((c, i) => `<option value="${c}"${i === 0 ? " selected" : ""}>${c}</option>`).join("")
+        ? shopsList.map((c, i) => `<option value="${escapeHtml(c)}"${i === 0 ? " selected" : ""}>${escapeHtml(c)}</option>`).join("")
         : `<option value="Цех">Цех</option>`;
     } else if (isAdmin) {
       fromSelect.innerHTML =
-        (shopsList.length ? `<optgroup label="Цеха">${shopsList.map(c => `<option value="${c}">${c}</option>`).join("")}</optgroup>` : "") +
-        `<optgroup label="Склады"><option value="СГП">СГП</option>${warehousesList.filter(w => w !== "СГП").map(w => `<option value="${w}">${w}</option>`).join("")}</optgroup>` +
-        (agentsList.length ? `<optgroup label="Агенты">${agentsList.map(a => `<option value="${a}">${a}</option>`).join("")}</optgroup>` : "");
+        (shopsList.length ? `<optgroup label="Цеха">${shopsList.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")}</optgroup>` : "") +
+        `<optgroup label="Склады"><option value="СГП">СГП</option>${warehousesList.filter(w => w !== "СГП").map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("")}</optgroup>` +
+        (agentsList.length ? `<optgroup label="Агенты">${agentsList.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("")}</optgroup>` : "");
     } else {
       // Региональные склады: по умолчанию приход из СГП, но можно выбрать
       // другой склад или агента (например, возврат от агента).
       fromSelect.innerHTML =
         `<option value="СГП" selected>СГП (по умолчанию)</option>` +
-        warehousesList.filter(w => w !== ME.warehouse && w !== "СГП").map(w => `<option value="${w}">${w}</option>`).join("") +
-        (agentsList.length ? `<optgroup label="Агенты">${agentsList.map(a => `<option value="${a}">${a}</option>`).join("")}</optgroup>` : "");
+        warehousesList.filter(w => w !== ME.warehouse && w !== "СГП").map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("") +
+        (agentsList.length ? `<optgroup label="Агенты">${agentsList.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("")}</optgroup>` : "");
     }
     if (isAdmin) {
       toSelect.style.display = "block"; toInput.style.display = "none";
@@ -2073,7 +2073,7 @@ function applyModeUI() {
   } else if (currentMode === "out_sgp") {
     toLabel.textContent = "Куда отправляется *";
     toSelect.style.display = "block"; toInput.style.display = "none";
-    toSelect.innerHTML = `<option value="">— выберите склад —</option>` + warehousesList.filter(w => w !== "СГП").map(w => `<option value="${w}">${w}</option>`).join("");
+    toSelect.innerHTML = `<option value="">— выберите склад —</option>` + warehousesList.filter(w => w !== "СГП").map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
     if (isAdmin) {
       fromLabel.textContent = "Откуда отправляется";
       fromSelect.style.display = "block"; fromInput.style.display = "none";
@@ -2213,18 +2213,24 @@ function parseCode(text) {
 // сканирования) физически невозможна — это либо ошибка сканирования, либо
 // подделка/опечатка на этикетке. Сравниваем по календарной дате (без времени
 // суток), т.к. дата производства хранится без времени.
+// Сегодняшняя дата по Азия/Душанбе (UTC+5) в виде ГГГГ-ММ-ДД — не по часам
+// телефона и не по UTC (toISOString() до 05:00 утра давал вчерашнюю дату).
+function dushanbeTodayIso() {
+  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+// Сколько полных календарных дней прошло от даты ГГГГ-ММ-ДД до сегодня (Душанбе).
+function dushanbeDaysSince(isoDate) {
+  return Math.round((Date.parse(dushanbeTodayIso() + "T00:00:00Z") - Date.parse(isoDate + "T00:00:00Z")) / 86400000);
+}
 function isFutureProdDate(isoDate) {
-  const prod = new Date(isoDate + "T00:00:00");
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return prod.getTime() > today.getTime();
+  return isoDate > dushanbeTodayIso();
 }
 function checkOldDate(code) {
   const p = parseCode(code);
   const warnBox = document.getElementById("dateWarn");
   warnBox.innerHTML = "";
   if (!p.ok || currentMode !== "in") return;
-  const days = (Date.now() - new Date(p.isoDate).getTime()) / 86400000;
+  const days = dushanbeDaysSince(p.isoDate);
   if (days > 10) {
     warnBox.innerHTML = `<div class="warn">⚠ Дата производства ${p.displayDate} — уже ${Math.round(days)} дн. назад. Возможно, это пришло не из Цеха, а с регионального склада — проверьте поле "Откуда".</div>`;
   }
@@ -2237,7 +2243,7 @@ document.getElementById("addBtn").onclick = async () => {
   const p = parseCode(document.getElementById("codeInput").value);
   if (!p.ok) {
     msg.innerHTML = p.reason === "unknown_sku"
-      ? `<div class="err">Код «${p.lot}» не найден в справочнике СКЮ — проверьте этикетку или обратитесь к администратору, если это новая позиция.</div>`
+      ? `<div class="err">Код «${escapeHtml(p.lot)}» не найден в справочнике СКЮ — проверьте этикетку или обратитесь к администратору, если это новая позиция.</div>`
       : p.reason === "bad_date"
       ? `<div class="err">Дата «${p.badDate}» не существует в календаре (проверьте день и месяц) — исправьте этикетку или ввод.</div>`
       : `<div class="err">Формат не распознан. Нужно: код СКЮ - дата производства, например 128-14.12.2026 или Кекс 4-14.12.2026 (код должен быть известным СКЮ)</div>`;
@@ -2252,7 +2258,7 @@ document.getElementById("addBtn").onclick = async () => {
   document.getElementById("codeInput").value = "";
   document.getElementById("qtyInput").value = "";
   document.getElementById("dateWarn").innerHTML = "";
-  msg.innerHTML = `<div class="ok">Добавлено: партия ${p.lot}, ${p.displayDate}, ${qty} шт</div>`;
+  msg.innerHTML = `<div class="ok">Добавлено: партия ${escapeHtml(p.lot)}, ${p.displayDate}, ${qty} шт</div>`;
 };
 
 // ---------- корзина документа ----------
@@ -2260,7 +2266,7 @@ function renderCart() {
   const card = document.getElementById("cartCard"), list = document.getElementById("cartList");
   document.getElementById("cartCount").textContent = cart.length;
   if (cart.length) card.classList.remove("hidden"); else card.classList.add("hidden");
-  list.innerHTML = cart.map((c, i) => `<div class="cart-row"><span>Партия ${c.lot} · ${c.displayDate} · ${c.qty} шт</span><button onclick="window.__rm(${i})">✕</button></div>`).join("");
+  list.innerHTML = cart.map((c, i) => `<div class="cart-row"><span>Партия ${escapeHtml(c.lot)} · ${escapeHtml(c.displayDate)} · ${escapeHtml(c.qty)} шт</span><button onclick="window.__rm(${i})">✕</button></div>`).join("");
   updateCommitState();
   const counterEl = document.getElementById("scanCounter");
   if (counterEl) counterEl.textContent = cart.length;
@@ -2667,7 +2673,7 @@ function computeShelfStatus(code, prodIsoDate) {
   if (!info || !prodIsoDate) return null; // СКЮ вообще нет в справочнике (или нет даты) — правда нечего считать
   const limit = Number(warehouseKindClient(ME.warehouse) === "sgp" ? info.sgpDay : info.regionDay) || 0;
   const prodDate = new Date(prodIsoDate + "T00:00:00");
-  const ageDays = Math.floor((Date.now() - prodDate.getTime()) / 86400000);
+  const ageDays = dushanbeDaysSince(prodIsoDate);
 
   // "Срок годности" — ОТДЕЛЬНАЯ величина (колонка "Срок годности, мес" в
   // листе SkuRef), полный срок жизни товара от даты производства. По
@@ -4810,7 +4816,7 @@ function showQuickEntry(p) {
   const warnBox = document.getElementById("qeDateWarn");
   warnBox.innerHTML = "";
   if (currentMode === "in") {
-    const days = (Date.now() - new Date(p.isoDate).getTime()) / 86400000;
+    const days = dushanbeDaysSince(p.isoDate);
     if (days > 10) {
       warnBox.innerHTML = `<div class="warn">⚠ Дата производства ${p.displayDate} — уже ${Math.round(days)} дн. назад.</div>`;
     }
@@ -4863,7 +4869,7 @@ function renderLast3() {
   body.innerHTML = `<div class="muted" style="margin-bottom:4px;">${showAll ? "Весь список" : "Последние отсканированные"} (можно удалить):</div>` +
     items.map((c, i) => {
       const realIdx = startIdx + i;
-      return `<div class="scan-last-row"><span>Партия ${c.lot} · ${c.displayDate} · ${c.qty} шт</span><button onclick="window.__rm(${realIdx})">✕</button></div>`;
+      return `<div class="scan-last-row"><span>Партия ${escapeHtml(c.lot)} · ${escapeHtml(c.displayDate)} · ${escapeHtml(c.qty)} шт</span><button onclick="window.__rm(${realIdx})">✕</button></div>`;
     }).reverse().join("");
   if (handle) {
     if (cart.length > 3) {
@@ -4948,6 +4954,29 @@ function closeScanner() {
 
 // ---------- входящие / отправленные: приёмка отгрузок СГП→регион с учётом
 // расхождений по факту (см. AppsScript getPendingDocs/getSentDocs/receiveLine) ----------
+// Строка для вставки в onclick="f('...')": сначала JS-экранирование, потом HTML.
+function jsArg(s) {
+  return escapeHtml(String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
+}
+// Своё окно подтверждения вместо confirm(): показывает название, кнопки крупные.
+function askConfirm(text) {
+  return new Promise((resolve) => {
+    const ov = document.createElement("div");
+    ov.className = "qty-modal-overlay";
+    ov.style.position = "fixed";
+    ov.style.zIndex = "200";
+    ov.innerHTML = `<div class="qty-modal-card" style="border-top-color:#c8102e;">
+      <div class="scan-quick-info" style="margin-bottom:14px;"><b>${escapeHtml(text)}</b></div>
+      <button class="btn" id="askYesBtn" style="background:#c8102e;">Да, удалить</button>
+      <button class="btn secondary" id="askNoBtn">Отмена</button></div>`;
+    const done = (v) => { ov.remove(); resolve(v); };
+    ov.querySelector("#askYesBtn").onclick = () => done(true);
+    ov.querySelector("#askNoBtn").onclick = () => done(false);
+    ov.addEventListener("click", (e) => { if (e.target === ov) done(false); });
+    document.body.appendChild(ov);
+    ov.querySelector("#askNoBtn").focus();
+  });
+}
 function escapeHtml(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
@@ -5215,7 +5244,7 @@ setupDocPanelHandlers("sentList", "sent", loadSentDocs, () => { refreshPendingBa
 function renderWhChecklist(containerId, onChange) {
   const el = document.getElementById(containerId);
   el.innerHTML = warehousesList.map(w => `
-    <label class="wh-check-row"><input type="checkbox" value="${w}" /><span>${w}</span></label>
+    <label class="wh-check-row"><input type="checkbox" value="${escapeHtml(w)}" /><span>${escapeHtml(w)}</span></label>
   `).join("");
   if (onChange) el.querySelectorAll("input[type=checkbox]").forEach(cb => cb.addEventListener("change", onChange));
 }
@@ -5247,7 +5276,7 @@ function renderSkuChecklist(containerId, onChange) {
     return true;
   }).sort((a, b) => String(a.name || a.code).localeCompare(String(b.name || b.code), "ru"));
   el.innerHTML = uniqueSkus.map(s => `
-    <label class="wh-check-row"><input type="checkbox" value="${s.code}" /><span>${s.code} — ${s.name || ""}</span></label>
+    <label class="wh-check-row"><input type="checkbox" value="${escapeHtml(s.code)}" /><span>${escapeHtml(s.code)} — ${escapeHtml(s.name || "")}</span></label>
   `).join("");
   if (onChange) el.querySelectorAll("input[type=checkbox]").forEach(cb => cb.addEventListener("change", onChange));
 }
@@ -5267,7 +5296,7 @@ function restoreSkuChecklist(containerId, checkedList) {
 // ---------- подсказки агентов (для "Прихода" от агента и "Отгрузки агенту") ----------
 function renderAgentsDatalist() {
   const dl = document.getElementById("agentsDatalist");
-  if (dl) dl.innerHTML = agentsList.map(a => `<option value="${a}"></option>`).join("");
+  if (dl) dl.innerHTML = agentsList.map(a => `<option value="${escapeHtml(a)}"></option>`).join("");
 }
 
 // ---------- остатки ----------
@@ -5313,7 +5342,7 @@ function renderStockTable(rows, showWarehouseCol, showDateCol) {
     const statusCell = r.status
       ? `<span class="status-pill ${r.status === SHELF_STATUS_EXCEEDED ? "status-bad" : "status-ok"}">${r.status}</span>`
       : `<span class="muted">—</span>`;
-    html += `<tr title="${(r.skuName || "").replace(/"/g,'&quot;')}">${showDateCol ? "<td>"+r.snapDate.split("-").reverse().join(".")+"</td>" : ""}${showWarehouseCol ? "<td>"+r.warehouse+"</td>" : ""}<td>${r.lot}</td><td>${r.prodDate.split("-").reverse().join(".")}</td><td>${r.qty}</td><td>${statusCell}</td></tr>`;
+    html += `<tr title="${escapeHtml(r.skuName || "")}">${showDateCol ? "<td>"+r.snapDate.split("-").reverse().join(".")+"</td>" : ""}${showWarehouseCol ? "<td>"+escapeHtml(r.warehouse)+"</td>" : ""}<td>${escapeHtml(r.lot)}</td><td>${r.prodDate.split("-").reverse().join(".")}</td><td>${r.qty}</td><td>${statusCell}</td></tr>`;
   });
   html += "</table></div>";
   el.innerHTML = html;
@@ -5331,7 +5360,7 @@ async function setupSnapshotFilter() {
   // открытия "Остатков".
   renderSkuChecklist("snapSkus", () => { saveFilter("flt_snapSkus", getSkuChecked("snapSkus")); applySnapshot(); });
   restoreSkuChecklist("snapSkus", loadFilter("flt_snapSkus"));
-  const today = new Date().toISOString().slice(0,10);
+  const today = dushanbeTodayIso();
   document.getElementById("snapDate").value = loadFilter("flt_snapDate") || today;
 }
 document.getElementById("snapDate").addEventListener("change", () => saveFilter("flt_snapDate", document.getElementById("snapDate").value));
@@ -5354,7 +5383,7 @@ document.getElementById("snapSkuClearBtn").onclick = () => { clearSkuChecklist("
 async function applySnapshot() {
   const chosen = getWhChecked("snapWarehouses");
   const warehouses = chosen.length ? chosen.join(",") : "ALL";
-  const dateTo = document.getElementById("snapDate").value || new Date().toISOString().slice(0,10);
+  const dateTo = document.getElementById("snapDate").value || dushanbeTodayIso();
   document.getElementById("stockScopeLabel").textContent = `— конечный остаток на ${dateTo.split("-").reverse().join(".")}, ${chosen.length ? chosen.join(", ") : "все склады"}`;
   const el = document.getElementById("stockTable");
   el.innerHTML = "Загрузка…";
@@ -5401,7 +5430,7 @@ document.getElementById("exportStockBtn").onclick = () => {
   lastStockRows.forEach(r => {
     csv += (showDate ? r.snapDate.split("-").reverse().join(".")+";" : "") + (showWh ? r.warehouse+";" : "") + `${r.lot};${(r.skuName||"").replace(/;/g,",")};${r.prodDate.split("-").reverse().join(".")};${r.qty};${r.status||""}\n`;
   });
-  downloadCsv(csv, "остатки_" + new Date().toISOString().slice(0,10) + ".csv");
+  downloadCsv(csv, "остатки_" + dushanbeTodayIso() + ".csv");
 };
 function downloadCsv(csv, filename) {
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
@@ -5452,7 +5481,7 @@ async function loadUsers() {
   try {
     const r = await apiGet({ action: "users" });
     let html = "<div class=\"table-scroll\"><table><tr><th>Логин</th><th>Роль</th><th>Склад</th><th></th></tr>";
-    (r.users || []).forEach(u => html += `<tr><td>${u.login}</td><td>${u.role}</td><td>${u.warehouse}</td><td style="white-space:nowrap;"><button class="btn small secondary" onclick="window.__editUser('${u.login}','${u.role}','${u.warehouse}')">✏️</button> <button class="btn small secondary" onclick="window.__delUser('${u.login}')">✕</button></td></tr>`);
+    (r.users || []).forEach(u => html += `<tr><td>${escapeHtml(u.login)}</td><td>${escapeHtml(u.role)}</td><td>${escapeHtml(u.warehouse)}</td><td style="white-space:nowrap;"><button class="btn small secondary" onclick="window.__editUser('${jsArg(u.login)}','${jsArg(u.role)}','${jsArg(u.warehouse)}')">✏️</button> <button class="btn small secondary" onclick="window.__delUser('${jsArg(u.login)}')">✕</button></td></tr>`);
     html += "</table></div>";
     el.innerHTML = html;
   } catch (e) { el.innerHTML = `<div class="err">Ошибка загрузки: ${e}</div>`; }
@@ -5488,7 +5517,7 @@ window.__editUser = (login, role, warehouse) => {
   document.getElementById("newUserLogin").scrollIntoView({ behavior: "smooth", block: "center" });
 };
 window.__delUser = async (login) => {
-  if (!confirm("Удалить пользователя " + login + "?")) return;
+  if (!(await askConfirm("Удалить пользователя «" + login + "»?"))) return;
   await apiPost({ action: "deleteUser", login, actor: ME.login });
   if (editingUserLogin === login) resetUserForm();
   loadUsers();
@@ -5501,10 +5530,10 @@ async function loadWarehousesAdmin() {
     const r = await apiGet({ action: "warehouses" });
     el.innerHTML = (r.warehouses || []).map(w => `
       <div class="cart-row" id="whRow_${encodeURIComponent(w)}">
-        <span class="wh-row-label">${w}</span>
+        <span class="wh-row-label">${escapeHtml(w)}</span>
         <span style="white-space:nowrap;">
-          <button class="btn small secondary" onclick="window.__editWh('${w}')">✏️</button>
-          <button onclick="window.__delWh('${w}')">✕</button>
+          <button class="btn small secondary" onclick="window.__editWh('${jsArg(w)}')">✏️</button>
+          <button onclick="window.__delWh('${jsArg(w)}')">✕</button>
         </span>
       </div>`).join("") || "Список пуст.";
   } catch (e) { el.innerHTML = `<div class="err">Ошибка загрузки: ${e}</div>`; }
@@ -5517,7 +5546,7 @@ document.getElementById("addWarehouseBtn").onclick = async () => {
   loadWarehousesAdmin();
 };
 window.__delWh = async (name) => {
-  if (!confirm("Удалить склад " + name + "?")) return;
+  if (!(await askConfirm("Удалить склад «" + name + "»?"))) return;
   await apiPost({ action: "deleteWarehouse", name, actor: ME.login });
   loadWarehousesAdmin();
 };
@@ -5525,9 +5554,9 @@ window.__editWh = (oldName) => {
   const row = document.getElementById("whRow_" + encodeURIComponent(oldName));
   if (!row) return;
   row.innerHTML = `
-    <input type="text" value="${oldName}" id="whEditInput_${encodeURIComponent(oldName)}" style="flex:1; margin:0 6px 0 0;" />
+    <input type="text" value="${escapeHtml(oldName)}" id="whEditInput_${encodeURIComponent(oldName)}" style="flex:1; margin:0 6px 0 0;" />
     <span style="white-space:nowrap;">
-      <button class="btn small" onclick="window.__saveWh('${oldName}')">💾</button>
+      <button class="btn small" onclick="window.__saveWh('${jsArg(oldName)}')">💾</button>
       <button class="btn small secondary" onclick="loadWarehousesAdmin()">Отмена</button>
     </span>`;
   const input = document.getElementById("whEditInput_" + encodeURIComponent(oldName));
@@ -5559,10 +5588,10 @@ function makeSimpleListAdmin(containerId, addBtnId, addInputId, getAction, addAc
       const items = r[getAction] || [];
       el.innerHTML = items.map(name => `
         <div class="cart-row" id="${containerId}Row_${encodeURIComponent(name)}">
-          <span class="wh-row-label">${name}</span>
+          <span class="wh-row-label">${escapeHtml(name)}</span>
           <span style="white-space:nowrap;">
-            <button class="btn small secondary" onclick="window.__editSimple_${containerId}('${name}')">✏️</button>
-            <button onclick="window.__delSimple_${containerId}('${name}')">✕</button>
+            <button class="btn small secondary" onclick="window.__editSimple_${containerId}('${jsArg(name)}')">✏️</button>
+            <button onclick="window.__delSimple_${containerId}('${jsArg(name)}')">✕</button>
           </span>
         </div>`).join("") || "Список пуст.";
       if (onLoaded) onLoaded(items);
@@ -5577,7 +5606,7 @@ function makeSimpleListAdmin(containerId, addBtnId, addInputId, getAction, addAc
     load();
   };
   window["__delSimple_" + containerId] = async (name) => {
-    if (!confirm("Удалить «" + name + "»?")) return;
+    if (!(await askConfirm("Удалить «" + name + "»?"))) return;
     await apiPost({ action: delAction, name, actor: ME.login });
     load();
   };
@@ -5585,9 +5614,9 @@ function makeSimpleListAdmin(containerId, addBtnId, addInputId, getAction, addAc
     const row = document.getElementById(containerId + "Row_" + encodeURIComponent(oldName));
     if (!row) return;
     row.innerHTML = `
-      <input type="text" value="${oldName}" id="${containerId}EditInput_${encodeURIComponent(oldName)}" style="flex:1; margin:0 6px 0 0;" />
+      <input type="text" value="${escapeHtml(oldName)}" id="${containerId}EditInput_${encodeURIComponent(oldName)}" style="flex:1; margin:0 6px 0 0;" />
       <span style="white-space:nowrap;">
-        <button class="btn small" onclick="window.__saveSimple_${containerId}('${oldName}')">💾</button>
+        <button class="btn small" onclick="window.__saveSimple_${containerId}('${jsArg(oldName)}')">💾</button>
         <button class="btn small secondary" onclick="window.__reloadSimple_${containerId}()">Отмена</button>
       </span>`;
     const input = document.getElementById(containerId + "EditInput_" + encodeURIComponent(oldName));
@@ -5616,7 +5645,7 @@ const loadShopsAdmin = makeSimpleListAdmin("shopsAdminList", "addShopBtn", "newS
 // ---------- сводка ----------
 function setupSummaryTab() {
   if (!document.getElementById("summaryDate").value) {
-    document.getElementById("summaryDate").value = loadFilter("flt_summaryDate") || new Date().toISOString().slice(0,10);
+    document.getElementById("summaryDate").value = loadFilter("flt_summaryDate") || dushanbeTodayIso();
   }
   const savedOpType = loadFilter("flt_summaryOpType");
   if (savedOpType) document.getElementById("summaryOpType").value = savedOpType;
@@ -5656,7 +5685,7 @@ async function loadSummary() {
   const el = document.getElementById("summaryResult");
   el.innerHTML = "Загрузка…";
   const opType = document.getElementById("summaryOpType").value;
-  const date = document.getElementById("summaryDate").value || new Date().toISOString().slice(0,10);
+  const date = document.getElementById("summaryDate").value || dushanbeTodayIso();
   let warehouses;
   if (ME.role === "Админ") {
     const chosen = getWhChecked("summaryWarehouses");
