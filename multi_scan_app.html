@@ -1779,6 +1779,7 @@ async function showMain() {
   // медленной связи (обычное дело для Google Apps Script) раздел "Операции"
   // секунду-две выглядел пустым/пропавшим.
   setupModes();
+  applyGalleryAccess();
   refreshPendingBadge();
   refreshSentBadge();
   if (ME.role === "Админ") {
@@ -3285,7 +3286,16 @@ function getFileScanner() {
   }
   return fileScanner;
 }
+// Скан из фото (галерея, перетаскивание, вставка Ctrl+V) разрешён только
+// Админу. Обычные пользователи сканируют ТОЛЬКО живой камерой. Единая
+// проверка стоит и в processGalleryFile — через неё идут все три способа.
+function galleryScanAllowed() { return !!(ME && ME.role === "Админ"); }
+function applyGalleryAccess() {
+  const btn = document.getElementById("scanGalleryBtn");
+  if (btn) btn.classList.toggle("hidden", !galleryScanAllowed());
+}
 document.getElementById("scanGalleryBtn").onclick = () => {
+  if (!galleryScanAllowed()) return;
   document.getElementById("scanFileInput").click();
 };
 document.getElementById("scanFileInput").onchange = async (e) => {
@@ -3345,6 +3355,10 @@ document.addEventListener("paste", async (e) => {
   }
 });
 async function processGalleryFile(file) {
+  if (!galleryScanAllowed()) {
+    flashReject("✕ Скан из фото отключён — сканируйте камерой");
+    return;
+  }
   const scanner = getFileScanner();
   const hint = document.getElementById("scanHintText");
   if (!scanner) {
